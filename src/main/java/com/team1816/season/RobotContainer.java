@@ -80,11 +80,11 @@ public class RobotContainer extends BaseRobotContainer {
             superstructure.setTurretFixedAngle(0);
             superstructure.setAutoAimTurret(false);
         }));
-        driverController.leftBumper().onTrue(Commands.runOnce(() -> {
-            superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.PRESET_MIDDLE);
-            superstructure.setTurretFixedAngle(0);
-            superstructure.setAutoAimTurret(false);
-        }));
+//        driverController.b().onTrue(Commands.runOnce(() -> {
+//            superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.PRESET_MIDDLE);
+//            superstructure.setTurretFixedAngle(0);
+//            superstructure.setAutoAimTurret(false);
+//        }));
         driverController.y().onTrue(Commands.runOnce(() -> {
             superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.PRESET_FAR);
             superstructure.setTurretFixedAngle(0);

@@ -231,6 +231,7 @@ subsystems:
                 deviceType: TalonFX
                 id: 23
                 motorRotation: Clockwise_Positive
+                supplyCurrentLimit: 100
                 pidConfig:
                     slot0:
                         kP: 0.5
