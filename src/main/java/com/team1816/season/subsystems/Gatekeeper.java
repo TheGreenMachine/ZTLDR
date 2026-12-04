@@ -4,7 +4,10 @@ import com.ctre.phoenix6.controls.VelocityVoltage;
 import com.team1816.lib.hardware.components.motor.IMotor;
 import com.team1816.lib.subsystems.ITestableSubsystem;
 import com.team1816.lib.util.GreenLogger;
+import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+
+import java.util.function.BooleanSupplier;
 
 import static com.team1816.lib.Singleton.factory;
 
@@ -27,28 +30,41 @@ public class Gatekeeper extends SubsystemBase implements ITestableSubsystem {
     @Override
     public void periodic() {
         readFromHardware();
-        applyState();
     }
 
-    private void applyState() {
-        setTopVelocity(wantedState.getTopMotorValue());
-    }
-
-    private void setTopVelocity(double velocity) {
-        topMotor.setControl(voltageReq.withVelocity(velocity));
-    }
-
-    public void setWantedState(GatekeeperState state) {
-        wantedState = state;
+    @Override
+    public void applyOutputs() {
+        topMotor.setControl(voltageReq.withVelocity(wantedState.getTopMotorValue()));
     }
 
     /**
-     * Gets the current value of {@link #wantedState} for the gatekeeper.
+     * Gets the state the gatekeeper is currently being told to be in.
      *
-     * @return The current {@link #wantedState}.
+     * @return The current wanted state.
      */
     public GatekeeperState getState() {
         return wantedState;
+    }
+
+    // COMMANDS
+
+    /**
+     * Holds the gatekeeper closed. This is the gatekeeper's default command.
+     */
+    public Command close() {
+        return run(() -> wantedState = GatekeeperState.CLOSED).withName("Gatekeeper.close");
+    }
+
+    /**
+     * Opens the gatekeeper whenever {@code ready} is true and closes it otherwise, re-checking
+     * every loop. Runs until interrupted, then closes.
+     *
+     * @param ready If fuel should currently be let into the shooter.
+     */
+    public Command openWhen(BooleanSupplier ready) {
+        return run(() -> wantedState = ready.getAsBoolean() ? GatekeeperState.OPEN : GatekeeperState.CLOSED)
+            .finallyDo(() -> wantedState = GatekeeperState.CLOSED)
+            .withName("Gatekeeper.openWhen");
     }
 
     public enum GatekeeperState {

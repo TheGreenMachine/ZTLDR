@@ -20,6 +20,8 @@ import edu.wpi.first.wpilibj.smartdashboard.Mechanism2d;
 import edu.wpi.first.wpilibj.smartdashboard.MechanismLigament2d;
 import edu.wpi.first.wpilibj.smartdashboard.MechanismRoot2d;
 import edu.wpi.first.wpilibj.util.Color8Bit;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
 import static com.team1816.lib.Singleton.factory;
@@ -293,12 +295,77 @@ public class Shooter extends SubsystemBase implements ITestableSubsystem {
         if (turretMotor.hasDeviceCrashed()) {
             isTurretCalibrated = false;
         }
+    }
 
+    @Override
+    public void applyOutputs() {
         if (!isTurretCalibrated) {
             calibrateTurretMotor();
         }
 
         applyState();
+    }
+
+    // COMMANDS
+
+    /**
+     * Keeps the incline ducked under the trench and the launch motors idle. This is the shooter's
+     * default command. The turret keeps aiming either way.
+     */
+    public Command idle() {
+        return run(() -> {
+            isInclineDucking = true;
+            spinUpLaunchMotors = false;
+        }).withName("Shooter.idle");
+    }
+
+    /**
+     * Raises the incline out of its ducked position and spins up the launch motors, aiming
+     * according to the current aim settings. Runs until interrupted, after which the default
+     * command ducks and idles again.
+     */
+    public Command aimAndSpinUp() {
+        return run(() -> {
+            isInclineDucking = false;
+            spinUpLaunchMotors = true;
+        }).withName("Shooter.aimAndSpinUp");
+    }
+
+    // SETTINGS COMMANDS
+    // These change how the shooter aims but don't take control of it, so they never interrupt a
+    // shot in progress.
+
+    /**
+     * Aims with a fixed distance preset and points the turret straight forward.
+     *
+     * @param preset The distance preset to use.
+     */
+    public Command selectPreset(ShooterDistanceState preset) {
+        return Commands.runOnce(() -> {
+            wantedDistanceState = preset;
+            turretFixedAngleDegrees = 0;
+            autoAimTurret = false;
+        }).withName("Shooter.selectPreset(" + preset + ")");
+    }
+
+    /**
+     * Aims the turret, incline, and launch speed automatically from the robot pose.
+     */
+    public Command selectAutoAim() {
+        return Commands.runOnce(() -> {
+            wantedDistanceState = ShooterDistanceState.AUTOMATIC;
+            autoAimTurret = true;
+        }).withName("Shooter.selectAutoAim");
+    }
+
+    /**
+     * Resets the aim settings to what each match period starts with: fully automatic aiming and
+     * a turret fixed angle of 0 for when auto aim is turned off.
+     */
+    public void resetAimSettings() {
+        wantedDistanceState = ShooterDistanceState.AUTOMATIC;
+        turretFixedAngleDegrees = 0;
+        autoAimTurret = true;
     }
 
     @Override
@@ -379,15 +446,6 @@ public class Shooter extends SubsystemBase implements ITestableSubsystem {
     }
 
     /**
-     * Sets if the incline should duck down to fit under the trench.
-     *
-     * @param shouldInclineDuck If the incline should duck down to fit under the trench.
-     */
-    public void setInclineDucking(boolean shouldInclineDuck) {
-        isInclineDucking = shouldInclineDuck;
-    }
-
-    /**
      * Sets the angle to point the turret at when {@link #autoAimTurret} is false (in degrees).
      *
      * @param wantedAngleDegrees The angle to point the turret at when {@link #autoAimTurret} is
@@ -405,16 +463,6 @@ public class Shooter extends SubsystemBase implements ITestableSubsystem {
      */
     public void setAutoAimTurret(boolean shouldAutoAimTurret) {
         autoAimTurret = shouldAutoAimTurret;
-    }
-
-    /**
-     * Sets if the launch motors should be spun up to the {@link #wantedLaunchVelocityRPS}. Pass in
-     * false to effectively disable the launch motors.
-     *
-     * @param shouldSpinUpLaunchMotors If the launch motors should be allowed to spin up.
-     */
-    public void setSpinUpLaunchMotors(boolean shouldSpinUpLaunchMotors) {
-        spinUpLaunchMotors = shouldSpinUpLaunchMotors;
     }
 
     /**

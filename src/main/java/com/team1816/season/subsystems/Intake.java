@@ -10,6 +10,8 @@ import edu.wpi.first.wpilibj.smartdashboard.MechanismLigament2d;
 import edu.wpi.first.wpilibj.smartdashboard.MechanismRoot2d;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj.util.Color8Bit;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
 import static com.team1816.lib.Singleton.factory;
@@ -57,7 +59,6 @@ public class Intake extends SubsystemBase implements ITestableSubsystem {
     @Override
     public void periodic() {
         readFromHardware();
-        applyState();
     }
 
     @Override
@@ -67,7 +68,8 @@ public class Intake extends SubsystemBase implements ITestableSubsystem {
         intakeAngleML.setAngle(currentPosition * ROTATIONS_TO_DEGREES_RATIO);
     }
 
-    private void applyState() {
+    @Override
+    public void applyOutputs() {
         wantedIntakeDutyCycle = wantedState.getIntakeMotorValue();
         wantedFlipperPosition = wantedState.getFlipperMotorPosition();
 
@@ -87,8 +89,38 @@ public class Intake extends SubsystemBase implements ITestableSubsystem {
         }
     }
 
-    public void setWantedState(IntakeState state) {
-        this.wantedState = state;
+    /**
+     * Gets the state the intake is currently being told to be in.
+     *
+     * @return The current wanted state.
+     */
+    public IntakeState getState() {
+        return wantedState;
+    }
+
+    // COMMANDS
+
+    /**
+     * Sets the intake to {@code state} and finishes immediately. The intake has no default
+     * command, so it holds this state until another intake command changes it.
+     *
+     * @param state The state to put the intake in.
+     */
+    public Command setState(IntakeState state) {
+        return runOnce(() -> wantedState = state).withName("Intake.setState(" + state + ")");
+    }
+
+    /**
+     * Repeatedly moves the flipper between stowed and half in to push fuel toward the feeder.
+     * Runs until interrupted, leaving the intake in whichever of the two states it was in.
+     */
+    public Command agitate() {
+        return Commands.repeatingSequence(
+            setState(IntakeState.STOW),
+            Commands.waitSeconds(0.3),
+            setState(IntakeState.HALF_IN),
+            Commands.waitSeconds(0.3)
+        ).withName("Intake.agitate");
     }
 
     public enum FlipperPosition {

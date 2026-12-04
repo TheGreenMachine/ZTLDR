@@ -56,12 +56,19 @@ public class RobotFactory {
      * Does not throw any exceptions on error loading the config.
      */
     public RobotFactory() {
+        this(robotNameFromEnvironment());
+    }
+
+    /**
+     * Initializes robot configuration from the YAML for the given robot. Lets tests load a real
+     * robot's configuration without setting the ROBOT_NAME environment variable.
+     * <p>
+     * Does not throw any exceptions on error loading the config.
+     *
+     * @param robotName The name of the robot YAML to load, e.g. "ztldr".
+     */
+    public RobotFactory(String robotName) {
         robotIsReal = RobotBase.isReal();
-        var robotName = System.getenv("ROBOT_NAME");
-        if (robotName == null) {
-            GreenLogger.log("ROBOT_NAME environment variable not defined using test yaml");
-            robotName = "test";
-        }
         robotName = robotName.toLowerCase();
         GreenLogger.log("Loading Config for " + robotName);
         try {
@@ -71,6 +78,15 @@ public class RobotFactory {
         } catch (Exception e) {
             GreenLogger.log("Yaml Config error!" + e.getMessage());
         }
+    }
+
+    private static String robotNameFromEnvironment() {
+        var robotName = System.getenv("ROBOT_NAME");
+        if (robotName == null) {
+            GreenLogger.log("ROBOT_NAME environment variable not defined using test yaml");
+            robotName = "test";
+        }
+        return robotName;
     }
 
     public Map<String, Double> getConstants() {

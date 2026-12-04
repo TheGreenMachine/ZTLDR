@@ -4,10 +4,10 @@ import com.ctre.phoenix6.controls.DutyCycleOut;
 import com.team1816.lib.hardware.components.motor.IMotor;
 import com.team1816.lib.subsystems.ITestableSubsystem;
 import com.team1816.lib.util.GreenLogger;
+import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 
-import java.util.Timer;
-import java.util.TimerTask;
+import java.util.function.BooleanSupplier;
 
 import static com.team1816.lib.Singleton.factory;
 
@@ -33,16 +33,42 @@ public class Feeder extends SubsystemBase implements ITestableSubsystem {
     @Override
     public void periodic() {
         readFromHardware();
-        applyState();
     }
 
-    private void applyState() {
+    @Override
+    public void applyOutputs() {
         feedMotor.setControl(feedMotorDutyCycle.withOutput(wantedState.getFeedMotorDutyCycle()));
         agitateMotor.setControl(agitateMotorDutyCycle.withOutput(wantedState.getAgitateMotorDutyCycle()));
     }
 
-    public void setWantedState(FeederState state) {
-        wantedState = state;
+    /**
+     * Gets the state the feeder is currently being told to be in.
+     *
+     * @return The current wanted state.
+     */
+    public FeederState getState() {
+        return wantedState;
+    }
+
+    // COMMANDS
+
+    /**
+     * Keeps the feeder stopped. This is the feeder's default command.
+     */
+    public Command stop() {
+        return run(() -> wantedState = FeederState.STOPPED).withName("Feeder.stop");
+    }
+
+    /**
+     * Feeds whenever {@code ready} is true and stops otherwise, re-checking every loop. Runs
+     * until interrupted, then stops.
+     *
+     * @param ready If fuel should currently be fed into the shooter.
+     */
+    public Command feedWhen(BooleanSupplier ready) {
+        return run(() -> wantedState = ready.getAsBoolean() ? FeederState.FEEDING : FeederState.STOPPED)
+            .finallyDo(() -> wantedState = FeederState.STOPPED)
+            .withName("Feeder.feedWhen");
     }
 
     public enum FeederState {

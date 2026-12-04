@@ -3,16 +3,30 @@ package com.team1816.season;
 import com.pathplanner.lib.auto.NamedCommands;
 import com.team1816.lib.BaseRobotContainer;
 import com.team1816.lib.BaseRobotState;
+import com.team1816.lib.Singleton;
 import com.team1816.lib.util.GreenLogger;
+import com.team1816.season.subsystems.Feeder;
+import com.team1816.season.subsystems.Gatekeeper;
+import com.team1816.season.subsystems.Intake;
+import com.team1816.season.subsystems.Shooter;
 import com.team1816.season.subsystems.Superstructure;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.CommandScheduler;
 import edu.wpi.first.wpilibj2.command.Commands;
 
 public class RobotContainer extends BaseRobotContainer {
+    // These are assigned in createSuperstructure(), which runs inside the base class constructor,
+    // so they must not have initializers here (an initializer would overwrite them with null).
     private Superstructure superstructure;
+    private Shooter shooter;
+    private Gatekeeper gatekeeper;
+    private Intake intake;
+    private Feeder feeder;
 
     public RobotContainer() {
         NamedCommands.registerCommand("InTheZone", new InTheZoneCommand());
 
+        configureDefaultCommands();
         configureBindings();
         registerCommands();
 
@@ -23,218 +37,119 @@ public class RobotContainer extends BaseRobotContainer {
 
     @Override
     protected Superstructure createSuperstructure() {
-        superstructure = new Superstructure(swerve, vision);
+        shooter = Singleton.CreateSubSystem(Shooter.class);
+        gatekeeper = Singleton.CreateSubSystem(Gatekeeper.class);
+        intake = Singleton.CreateSubSystem(Intake.class);
+        feeder = Singleton.CreateSubSystem(Feeder.class);
+        superstructure = new Superstructure(swerve, vision, shooter, gatekeeper, intake, feeder);
         return superstructure;
     }
 
     public void autonomousInit() {
-        superstructure.setWantedSuperState(Superstructure.WantedSuperState.DEFAULT);
-        superstructure.setSuperstructureWantedSwerveState(Superstructure.WantedSwerveState.AUTOMATIC_DRIVING);
-        superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.AUTOMATIC);
-        superstructure.setInclineDucking(true);
-        superstructure.setTurretFixedAngle(0);
-        superstructure.setAutoAimTurret(true);
-        superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.CLOSE);
-        superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.INTAKE);
-        superstructure.forceAllowGatekeeperControl(true);
+        startMatchPeriod();
     }
 
     public void teleopInit() {
-        superstructure.setWantedSuperState(Superstructure.WantedSuperState.DEFAULT);
-        superstructure.setSuperstructureWantedSwerveState(Superstructure.WantedSwerveState.MANUAL_DRIVING);
-        superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.AUTOMATIC);
-        superstructure.setInclineDucking(true);
-        //superstructure.setRobotPose();
-        superstructure.setTurretFixedAngle(0);
-        superstructure.setAutoAimTurret(true);
-        superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.CLOSE);
-        superstructure.forceAllowGatekeeperControl(true);
-        superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.INTAKE);
+        startMatchPeriod();
+    }
+
+    /**
+     * Both match periods start the same way: default aim settings, and the intake out and
+     * intaking. Everything else is handled by the default commands.
+     */
+    private void startMatchPeriod() {
+        superstructure.resetForNewMatchPeriod();
+        CommandScheduler.getInstance().schedule(intake.setState(Intake.IntakeState.INTAKE));
+    }
+
+    /**
+     * What each mechanism does when no command is using it. The intake has no default command:
+     * it holds whatever state it was last set to.
+     */
+    private void configureDefaultCommands() {
+        swerve.setDefaultCommand(swerve.defaultDrive());
+        shooter.setDefaultCommand(shooter.idle());
+        gatekeeper.setDefaultCommand(gatekeeper.close());
+        feeder.setDefaultCommand(feeder.stop());
     }
 
     private void configureBindings() {
         // DRIVER CONTROLLER
         // Swerve
-        driverController.rightBumper().onTrue(Commands.runOnce(() ->
-            superstructure.setSuperstructureWantedSwerveState(Superstructure.WantedSwerveState.BRAKE)
-        ))
-            .onFalse(Commands.runOnce(() ->
-                superstructure.setSuperstructureWantedSwerveState(Superstructure.WantedSwerveState.MANUAL_DRIVING)
-            ));
-
+        driverController.rightBumper().whileTrue(swerve.brake());
         driverController.povLeft().onTrue(Commands.runOnce(() -> BaseRobotState.hasAccuratePoseEstimate = false));
 
-        // Gatekeeper
-        driverController.rightTrigger().onTrue(Commands.runOnce(() -> {
-            superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.OPEN);
-            superstructure.setInclineDucking(false);
-        }))
-            .onFalse(Commands.runOnce(() -> {
-                superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.CLOSE);
-                superstructure.setInclineDucking(true);
-            }));
+        // Shooting
+        driverController.rightTrigger().whileTrue(superstructure.shoot());
 
-        // Shooter
-        driverController.a().onTrue(Commands.runOnce(() -> {
-            superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.PRESET_CLOSE);
-            superstructure.setTurretFixedAngle(0);
-            superstructure.setAutoAimTurret(false);
-        }));
-        driverController.leftBumper().onTrue(Commands.runOnce(() -> {
-            superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.PRESET_MIDDLE);
-            superstructure.setTurretFixedAngle(0);
-            superstructure.setAutoAimTurret(false);
-        }));
-        driverController.y().onTrue(Commands.runOnce(() -> {
-            superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.PRESET_FAR);
-            superstructure.setTurretFixedAngle(0);
-            superstructure.setAutoAimTurret(false);
-        }));
-        driverController.x().onTrue(Commands.runOnce(() -> {
-            superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.AUTOMATIC);
-            superstructure.setAutoAimTurret(true);
-        }));
+        // Aim settings (these don't interrupt a shot in progress)
+        driverController.a().onTrue(shooter.selectPreset(Shooter.ShooterDistanceState.PRESET_CLOSE));
+        driverController.leftBumper().onTrue(shooter.selectPreset(Shooter.ShooterDistanceState.PRESET_MIDDLE));
+        driverController.y().onTrue(shooter.selectPreset(Shooter.ShooterDistanceState.PRESET_FAR));
+        driverController.x().onTrue(shooter.selectAutoAim());
 
         // Intake
-        driverController.leftTrigger().onTrue(Commands.runOnce(() ->
-                superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.INTAKE)
-            ))
-            .onFalse(Commands.runOnce(() ->
-                superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.STOW)
-            ));
-
-
-        //driverController.leftBumper().onTrue(Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.INTAKE)));
-        //driverController.rightBumper().onTrue(Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.STOW)));
-
+        driverController.leftTrigger()
+            .onTrue(intake.setState(Intake.IntakeState.INTAKE))
+            .onFalse(intake.setState(Intake.IntakeState.STOW));
 
         // OPERATOR CONTROLLER
         // Gatekeeper
-        operatorController.x().onTrue(Commands.runOnce(() ->
-            superstructure.forceAllowGatekeeperControl(false))
-        );
-        operatorController.y().onTrue(Commands.runOnce(() ->
-            superstructure.forceAllowGatekeeperControl(true))
-        );
+        operatorController.x().onTrue(superstructure.setForceAllowGatekeeperControl(false));
+        operatorController.y().onTrue(superstructure.setForceAllowGatekeeperControl(true));
 
         // Shooter
-        operatorController.povDown().onTrue(Commands.runOnce(() -> superstructure.recalibrateTurret()));
-
+        operatorController.povDown().onTrue(Commands.runOnce(shooter::recalibrateTurret));
 
         // BUTTON BOARD
-        // Shooter
-        buttonBoard.middleLeft().whileTrue(Commands.run(() -> superstructure.increaseLaunchVelocityAdjustment()));
-        buttonBoard.bottomLeft().whileTrue(Commands.run(() -> superstructure.decreaseLaunchVelocityAdjustment()));
-        buttonBoard.middleCenter().whileTrue(Commands.run(() -> superstructure.increaseInclineAngleAdjustment()));
-        buttonBoard.bottomCenter().whileTrue(Commands.run(() -> superstructure.decreaseInclineAngleAdjustment()));
-        buttonBoard.middleRight().whileTrue(Commands.run(() -> superstructure.increaseTurretAngleAdjustment()));
-        buttonBoard.bottomRight().whileTrue(Commands.run(() -> superstructure.decreaseTurretAngleAdjustment()));
+        // Shooter trims (these don't interrupt a shot in progress)
+        buttonBoard.middleLeft().whileTrue(Commands.run(shooter::increaseLaunchVelocityAdjustment));
+        buttonBoard.bottomLeft().whileTrue(Commands.run(shooter::decreaseLaunchVelocityAdjustment));
+        buttonBoard.middleCenter().whileTrue(Commands.run(shooter::increaseInclineAngleAdjustment));
+        buttonBoard.bottomCenter().whileTrue(Commands.run(shooter::decreaseInclineAngleAdjustment));
+        buttonBoard.middleRight().whileTrue(Commands.run(shooter::increaseTurretAngleAdjustment));
+        buttonBoard.bottomRight().whileTrue(Commands.run(shooter::decreaseTurretAngleAdjustment));
     }
 
     public final void registerCommands() {
-        NamedCommands.registerCommand("shootWithIntake", Commands.sequence(
-            Commands.runOnce(() -> GreenLogger.log("Running named command: shootWithIntake")),
-            Commands.runOnce(() -> superstructure.setInclineDucking(false)),
-            Commands.runOnce(() -> Commands.waitSeconds(1)),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.OPEN)),
-            Commands.race(
-                Commands.repeatingSequence(
-                    Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.STOW)),
-                    Commands.waitSeconds(0.3),
-                    Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.HALF_IN)),
-                    Commands.waitSeconds(0.3)
-                ),
-                Commands.waitSeconds(4)
-            ),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.INTAKE)),
-            Commands.runOnce(() -> superstructure.setInclineDucking(true)),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.CLOSE))
-        ));
-        NamedCommands.registerCommand("shootWithIntake4s", Commands.sequence(
-            Commands.runOnce(() -> GreenLogger.log("Running named command: shootWithIntake4s")),
-            Commands.runOnce(() -> superstructure.setInclineDucking(false)),
-            Commands.runOnce(() -> Commands.waitSeconds(1)),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.OPEN)),
-            Commands.race(
-                Commands.repeatingSequence(
-                    Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.STOW)),
-                    Commands.waitSeconds(0.3),
-                    Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.HALF_IN)),
-                    Commands.waitSeconds(0.3)
-                ),
-                Commands.waitSeconds(3)
-            ),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.INTAKE)),
-            Commands.runOnce(() -> superstructure.setInclineDucking(true)),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.CLOSE))
-        ));
-        NamedCommands.registerCommand("shootWithIntake3s", Commands.sequence(
-            Commands.runOnce(() -> GreenLogger.log("Running named command: shootWithIntake3s")),
-            Commands.runOnce(() -> superstructure.setInclineDucking(false)),
-            Commands.runOnce(() -> Commands.waitSeconds(1)),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.OPEN)),
-            Commands.race(
-                Commands.repeatingSequence(
-                    Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.STOW)),
-                    Commands.waitSeconds(0.3),
-                    Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.HALF_IN)),
-                    Commands.waitSeconds(0.3)
-                ),
-                Commands.waitSeconds(2)
-            ),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.INTAKE)),
-            Commands.runOnce(() -> superstructure.setInclineDucking(true)),
-            Commands.runOnce(() -> superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.CLOSE))
-        ));
+        // NOTE: The time in each shootWithIntake name doesn't match its duration. These durations
+        // are the ones the existing autos have been tuned with, so they are kept as they were.
+        registerNamedCommand("shootWithIntake", superstructure.shootWhileAgitating(4));
+        registerNamedCommand("shootWithIntake4s", superstructure.shootWhileAgitating(3));
+        registerNamedCommand("shootWithIntake3s", superstructure.shootWhileAgitating(2));
 
-        NamedCommands.registerCommand("waitForDucking", Commands.parallel(
-            Commands.runOnce(() -> GreenLogger.log("Running named command: waitForDucking")),
-            Commands.runOnce(() -> superstructure.setInclineDucking(true)),
-            Commands.waitUntil(superstructure::isInclineDucked)
-        ));
+        registerNamedCommand("waitForDucking", superstructure.waitForDucking());
 
-        NamedCommands.registerCommand("startShooting", Commands.runOnce(() -> {
-            GreenLogger.log("Running named command: startShooting");
-            superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.OPEN);
-            superstructure.setInclineDucking(false);
+        registerNamedCommand("startShooting", superstructure.startShooting());
+        registerNamedCommand("startShootingForceAllowGatekeeper", superstructure.startShootingAfterInclineRises());
+        registerNamedCommand("stopShooting", superstructure.stopShooting());
+
+        registerNamedCommand("fixTurretAngle180", Commands.runOnce(() -> {
+            shooter.setAutoAimTurret(false);
+            shooter.setTurretFixedAngle(180);
         }));
-        // Since it will let us shoot even if it is ducked if force allowing gatekeeper control,
-        // we have to add a manual wait to allow the incline to go up from ducking before opening
-        // the gatekeeper.
-        NamedCommands.registerCommand("startShootingForceAllowGatekeeper", Commands.sequence(
-            Commands.runOnce(() -> {
-                GreenLogger.log("Running named command: startShootingForceAllowGatekeeper");
-                superstructure.setInclineDucking(false);
-            }),
-            Commands.waitSeconds(0.25),
-            Commands.runOnce(() ->
-                superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.OPEN)
-            )
-        ));
-        NamedCommands.registerCommand("stopShooting", Commands.runOnce(() -> {
-            GreenLogger.log("Running named command: stopShooting");
-            superstructure.setSuperstructureWantedGatekeeperState(Superstructure.WantedGatekeeperState.CLOSE);
-            superstructure.setInclineDucking(true);
-        }));
-
-        NamedCommands.registerCommand("fixTurretAngle180", Commands.parallel(
-            Commands.runOnce(() -> GreenLogger.log("Running named command: fixTurretAngle180")),
-            Commands.runOnce(() -> superstructure.setAutoAimTurret(false)),
-            Commands.runOnce(() -> superstructure.setTurretFixedAngle(180))
+        registerNamedCommand("distancePresetBrokenInclineAuto", Commands.runOnce(() ->
+            shooter.setWantedDistanceState(Shooter.ShooterDistanceState.PRESET_BROKEN_INCLINE_AUTO)
         ));
 
-        NamedCommands.registerCommand("distancePresetBrokenInclineAuto", Commands.parallel(
-            Commands.runOnce(() -> GreenLogger.log("Running named command: distancePresetBrokenInclineAuto")),
-            Commands.runOnce(() ->
-                superstructure.setSuperstructureWantedShooterDistanceState(Superstructure.WantedShooterDistanceState.PRESET_BROKEN_INCLINE_AUTO)
-            )
-        ));
+        registerNamedCommand("intake/stopOut", intake.setState(Intake.IntakeState.STOP_OUT));
+    }
 
-        NamedCommands.registerCommand("intake/stopOut", Commands.parallel(
-            Commands.runOnce(() -> GreenLogger.log("Running named command: intake/stopOut")),
-            Commands.runOnce(() ->
-                superstructure.setSuperstructureWantedIntakeState(Superstructure.WantedIntakeState.STOP_OUT)
-            )
-        ));
+    /**
+     * Registers a named command for PathPlanner autos, logging when it runs.
+     * <p>
+     * The command is registered as a proxy. A PathPlanner auto is one big command group, and a
+     * group requires every subsystem that any of its commands require, for the entire auto.
+     * Without the proxy, the auto would own the shooter, intake, and so on from start to finish,
+     * so their default commands could never run between steps, and starting a held shot would
+     * cancel the whole auto. A proxy schedules the command on its own, so it only owns its
+     * subsystems while it is actually running.
+     */
+    private static void registerNamedCommand(String name, Command command) {
+        NamedCommands.registerCommand(
+            name,
+            Commands.runOnce(() -> GreenLogger.log("Running named command: " + name))
+                .andThen(command.asProxy())
+        );
     }
 }

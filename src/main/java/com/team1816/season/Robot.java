@@ -102,6 +102,10 @@ public class Robot extends BaseRobot {
             Threads.setCurrentThreadPriority(true, 99);
             double start = HALUtil.getFPGATime();
             CommandScheduler.getInstance().run();
+            // Apply outputs after the scheduler so they reflect this loop's command decisions.
+            for (var subsystem : Singleton.getSubSystems()) {
+                subsystem.applyOutputs();
+            }
             // update logs
             GreenLogger.startLogging();
             double end = HALUtil.getFPGATime();

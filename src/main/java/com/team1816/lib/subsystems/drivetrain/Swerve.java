@@ -13,10 +13,13 @@ import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.numbers.N1;
 import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import static com.team1816.lib.Singleton.factory;
 import static edu.wpi.first.units.Units.RadiansPerSecond;
@@ -177,6 +180,49 @@ public class Swerve extends SubsystemBase implements ITestableSubsystem {
 
     public void setWantedState(SwerveState state) {
         this.wantedState = state;
+    }
+
+    // COMMANDS
+
+    /**
+     * Drives with the joysticks, except in autonomous, where it leaves the drivetrain to path
+     * following. This is the swerve's default command.
+     */
+    public Command defaultDrive() {
+        return run(() -> wantedState = DriverStation.isAutonomous()
+            ? SwerveState.AUTOMATIC_DRIVING
+            : SwerveState.MANUAL_DRIVING
+        ).withName("Swerve.defaultDrive");
+    }
+
+    /**
+     * Holds the modules in an X to resist being pushed. Runs until interrupted, after which the
+     * default command resumes driving.
+     */
+    public Command brake() {
+        return run(() -> wantedState = SwerveState.BRAKE).withName("Swerve.brake");
+    }
+
+    /**
+     * Caps the driver's speed whenever {@code condition} is true, re-checking every loop, until
+     * interrupted. This command deliberately does not require the swerve: it modifies whatever
+     * driving is happening rather than taking control of the drivetrain, so it can run alongside
+     * the driver's default command.
+     *
+     * @param condition                  When to apply the cap.
+     * @param linearSpeedLimitMPS        The linear speed cap, in meters per second.
+     * @param angularSpeedLimitRadPerSec The angular speed cap, in radians per second.
+     */
+    public Command limitDriveSpeedWhile(
+        BooleanSupplier condition, double linearSpeedLimitMPS, double angularSpeedLimitRadPerSec
+    ) {
+        return Commands.run(() -> {
+            if (condition.getAsBoolean()) {
+                limitDriveSpeed(linearSpeedLimitMPS, angularSpeedLimitRadPerSec);
+            } else {
+                stopLimitingDriveSpeed();
+            }
+        }).finallyDo(this::stopLimitingDriveSpeed).withName("Swerve.limitDriveSpeedWhile");
     }
 
     public void resetPose(Pose2d pose) {
